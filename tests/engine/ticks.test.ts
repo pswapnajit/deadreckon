@@ -51,7 +51,7 @@ describe('generateTicks — linear scale [0,100] at 200mm', () => {
   });
 
   it('endsLabelled is true', () => {
-    const r = generateTicks(scale);
+    const r = generateTicks(scale, { labelEnds: true });
     if (!r.ok) throw new Error(r.error);
     expect(r.value.endsLabelled).toBe(true);
   });
@@ -75,15 +75,15 @@ describe('generateTicks — linear scale [0,100] at 200mm', () => {
 });
 
 describe('generateTicks — degenerate scale returns error', () => {
-  it('zero height scale', () => {
+  it('zero-span scale', () => {
     const term = linearTerm('x');
     const scaleR = buildScale(term, 0, 100, 200, 'sum');
     if (!scaleR.ok) throw new Error(scaleR.error);
     // Manufacture a scale with zero height
     const fakeScale = {
       ...scaleR.value,
-      rangeMin: 0,
-      rangeMax: 0,
+      domainMin: 5,
+      domainMax: 5,
     };
     const r = generateTicks(fakeScale);
     expect(r.ok).toBe(false);

@@ -4,3 +4,4 @@ dist/
 *.local
 .env
 docs/print-audit/*.png
+CREDITS-REQUEST.md

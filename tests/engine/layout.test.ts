@@ -40,10 +40,11 @@ describe('layout — two-input z = x + y on A4', () => {
     expect(geo.pivotLines).toHaveLength(0);
   });
 
-  it('x-scale is at x=0', () => {
+  it('x-scale is the leftmost column, leaving room for its labels', () => {
     geo = buildLayout('x + y', 'z', ranges);
     const xCol = geo.columns.find(c => c.variable === 'x')!;
-    expect(xCol.xMm).toBeCloseTo(0, 6);
+    expect(Math.min(...geo.columns.map(c => c.xMm))).toBeCloseTo(xCol.xMm, 6);
+    expect(xCol.xMm).toBeGreaterThan(0);
   });
 
   it('output scale is between x and y scales', () => {
@@ -55,11 +56,12 @@ describe('layout — two-input z = x + y on A4', () => {
     expect(outCol.xMm).toBeLessThan(yCol.xMm);
   });
 
-  it('drawing height equals paper_height - 2*margin - titleBlock', () => {
+  it('drawing height fits under the title block with room for scale names', () => {
     geo = buildLayout('x + y', 'z', ranges);
     const { paper, drawingHeightMm } = geo;
-    const expected = paper.heightMm - 2 * paper.marginMm - paper.titleBlockMm;
-    expect(drawingHeightMm).toBeCloseTo(expected, 6);
+    const available = paper.heightMm - 2 * paper.marginMm - paper.titleBlockMm;
+    expect(drawingHeightMm).toBeLessThan(available);
+    expect(drawingHeightMm).toBeGreaterThan(available - 20);
   });
 
   it('collinearity spot-check: x=10, y=20 → z=30', () => {

@@ -144,20 +144,34 @@ function tryAdditive(rhs: ASTNode, outputVar: string): Result<SeparableForm> {
 // Multiplicative separation
 // ---------------------------------------------------------------------------
 
-type SignedFactor = { reciprocal: boolean; node: ASTNode };
+type SignedFactor = { exponent: number; node: ASTNode };
 
-/** Flatten a tree at top-level * / into factors. */
-function flattenMultiplicative(node: ASTNode): SignedFactor[] {
+/**
+ * Flatten a tree into factors with exponents, distributing constant powers and roots over
+ * products so that sqrt(h * w / 3600) becomes h^0.5 * w^0.5 * 3600^-0.5.
+ */
+function flattenMultiplicative(node: ASTNode, exponent = 1): SignedFactor[] {
   if (node.kind === 'BinOp' && node.op === '*') {
-    return [...flattenMultiplicative(node.left), ...flattenMultiplicative(node.right)];
+    return [...flattenMultiplicative(node.left, exponent), ...flattenMultiplicative(node.right, exponent)];
   }
   if (node.kind === 'BinOp' && node.op === '/') {
-    return [
-      ...flattenMultiplicative(node.left),
-      ...flattenMultiplicative(node.right).map(f => ({ reciprocal: !f.reciprocal, node: f.node })),
-    ];
+    return [...flattenMultiplicative(node.left, exponent), ...flattenMultiplicative(node.right, -exponent)];
   }
-  return [{ reciprocal: false, node }];
+  if (node.kind === 'BinOp' && node.op === '^' && variables(node.right).size === 0 && variables(node.left).size > 1) {
+    const p = evaluate(node.right, {});
+    if (p.ok && Number.isFinite(p.value) && p.value !== 0) return flattenMultiplicative(node.left, exponent * p.value);
+  }
+  if (node.kind === 'Call' && node.fn === 'sqrt' && variables(node.arg).size > 1) {
+    return flattenMultiplicative(node.arg, exponent * 0.5);
+  }
+  return [{ exponent, node }];
+}
+
+/** node ^ exponent as an AST (exponent 1 returns node itself). */
+function powNode(node: ASTNode, exponent: number): ASTNode {
+  if (exponent === 1) return node;
+  if (exponent === -1) return { kind: 'BinOp', op: '/', left: { kind: 'Num', value: 1 }, right: node };
+  return { kind: 'BinOp', op: '^', left: node, right: { kind: 'Num', value: exponent } };
 }
 
 /** Sample a factor at 100 points to verify strict positivity. */
@@ -180,7 +194,7 @@ function tryMultiplicative(
   const flat = flattenMultiplicative(rhs);
 
   // Each factor must touch at most one variable
-  const byVar = new Map<string | 'const', Array<{ reciprocal: boolean; node: ASTNode }>>();
+  const byVar = new Map<string | 'const', SignedFactor[]>();
 
   for (const factor of flat) {
     const vars = variables(factor.node);
@@ -206,11 +220,9 @@ function tryMultiplicative(
     if (!range) {
       return { ok: false, error: `No range provided for variable '${varName}'. Provide [min, max] to verify strict positivity.` };
     }
-    for (const { node, reciprocal } of factors) {
-      // Check the factor (or its reciprocal) is strictly positive
-      const checkNode: ASTNode = reciprocal
-        ? { kind: 'BinOp', op: '/', left: { kind: 'Num', value: 1 }, right: node }
-        : node;
+    for (const { node } of factors) {
+      // The base must be strictly positive for its logarithm (and any root) to exist.
+      const checkNode: ASTNode = node;
       if (!isStrictlyPositive(checkNode, varName, range)) {
         return {
           ok: false,
@@ -223,13 +235,13 @@ function tryMultiplicative(
   // Evaluate the constant part: product of constant factors
   let lnConstant = 0;
   const constFactors = byVar.get('const') ?? [];
-  for (const { node, reciprocal } of constFactors) {
+  for (const { node, exponent } of constFactors) {
     const r = evaluate(node, {});
     if (!r.ok) return { ok: false, error: `Could not evaluate constant factor '${toString(node)}': ${r.error}` };
     if (r.value <= 0) {
       return { ok: false, error: `Constant factor '${toString(node)}' evaluates to ${r.value}, which is not strictly positive. Multiplicative separation requires all factors to be positive.` };
     }
-    lnConstant += reciprocal ? -Math.log(r.value) : Math.log(r.value);
+    lnConstant += exponent * Math.log(r.value);
   }
   byVar.delete('const');
 
@@ -241,15 +253,9 @@ function tryMultiplicative(
   const terms: Term[] = [];
   for (const [varName, factors] of byVar) {
     // Combine multiple factors for same variable into a product
-    let combined: ASTNode = factors[0]!.reciprocal
-      ? { kind: 'BinOp', op: '/', left: { kind: 'Num', value: 1 }, right: factors[0]!.node }
-      : factors[0]!.node;
+    let combined: ASTNode = powNode(factors[0]!.node, factors[0]!.exponent);
     for (let i = 1; i < factors.length; i++) {
-      const f = factors[i]!;
-      const fNode: ASTNode = f.reciprocal
-        ? { kind: 'BinOp', op: '/', left: { kind: 'Num', value: 1 }, right: f.node }
-        : f.node;
-      combined = { kind: 'BinOp', op: '*', left: combined, right: fNode };
+      combined = { kind: 'BinOp', op: '*', left: combined, right: powNode(factors[i]!.node, factors[i]!.exponent) };
     }
     // Wrap in ln for the additive log form
     const lnNode: ASTNode = { kind: 'Call', fn: 'ln', arg: combined };

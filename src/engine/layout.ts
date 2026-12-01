@@ -1,29 +1,29 @@
 /**
  * Nomogram geometry layout.
  *
- * Takes a SeparableForm, per-variable ranges, and a paper size; assembles the
- * complete NomogramGeometry describing every scale position in millimetres.
+ * Every input scale i plots u_i(x_i) with modulus m_i = H / span_i, so each fills the
+ * drawing height H. Stages combine a left scale L (modulus mL, offset loL) with the next
+ * input R (m_R, lo_R). The combined value t = L + u_R sits on a line at
  *
- * Two-input geometry (from nomography.md):
- *   m1 = H / (f1_max - f1_min)
- *   m2 = H / (f2_max - f2_min)
- *   x-scale at x=0, y-scale at x=D, output at x = D*m1/(m1+m2)
- *   output modulus = m1*m2/(m1+m2)
+ *     x_C = x_L + (x_R - x_L) * mL / (mL + m_R)
+ *     y_C(t) = mC * (t - loL - lo_R),   mC = mL * m_R / (mL + m_R)
  *
- * Invariant (R5.1): for every (x,y) in range, the line through the x-scale point
- *   and the y-scale point crosses the output scale at formula(x,y) within 1e-9.
- * Invariant (R9.1): every column xMm and computed y-position is within paper margins.
+ * which is collinear with (x_L, y_L) and (x_R, y_R) for every pair of inputs, and is again
+ * exactly H tall. Intermediate combined lines are unlabelled pivot lines; the last one is
+ * the output scale, labelled in z through f_out(z) = z (sum) or ln z (product).
+ *
+ * Horizontal spacing is a free choice (any x-stretch keeps lines straight), so for three
+ * or more inputs we search stage spacings that keep every line as far apart as possible,
+ * then stretch the whole drawing to the usable paper width.
+ *
+ * Invariant (R5.1): the straightedge through the inputs (via pivots) hits the true output.
+ * Invariant (R9.1): every column lies within the paper margins, at least MIN_GAP_MM apart.
  */
 
 import type { Result } from './ast';
-import { evaluate } from './ast';
-import type { SeparableForm, Term } from './separate';
-import { buildScale, type ScaleFunction } from './scales';
+import type { SeparableForm } from './separate';
+import { buildScale, scaleFromTransform, type ScaleFunction } from './scales';
 import { generateTicks, type TickSet } from './ticks';
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 export type PaperSize = 'A4' | 'Letter';
 
@@ -46,290 +46,178 @@ export type PivotLine = {
   xMm:    number;
   yMinMm: number;
   yMaxMm: number;
+  /** The combined (unlabelled) scale on this pivot line, used for reading. */
+  scale:  ScaleFunction;
 };
 
 export type NomogramGeometry = {
   paper:            PaperDimensions;
+  /** Input columns in formula order, then the output column last. */
   columns:          ScaleColumn[];
   pivotLines:       PivotLine[];
   drawingOriginMm:  { x: number; y: number };
   drawingHeightMm:  number;
+  /** Horizontal room the drawing uses (mm), starting at drawingOriginMm.x. */
+  drawingWidthMm:   number;
+  kind:             'sum' | 'product';
 };
 
-// ---------------------------------------------------------------------------
-// Paper dimensions
-// ---------------------------------------------------------------------------
-
-const PAPER: Record<PaperSize, PaperDimensions> = {
+export const PAPER: Record<PaperSize, PaperDimensions> = {
   A4:     { widthMm: 210,   heightMm: 297,   marginMm: 12, titleBlockMm: 50 },
   Letter: { widthMm: 215.9, heightMm: 279.4, marginMm: 12, titleBlockMm: 50 },
 };
 
-// ---------------------------------------------------------------------------
-// layout
-// ---------------------------------------------------------------------------
+/** Room kept beside the outermost scales for tick labels (mm). */
+const LABEL_ROOM_MM = 14;
+export const MIN_GAP_MM = 12;
+/** Space under the scales for the variable names and units. */
+const FOOT_MM = 12;
+
+type Stage = { m: number; lo: number; x: number };
 
 /**
  * Lays out a collinear parallel-scale nomogram for the given separable form.
- *
- * Invariant (R5.1): collinearity holds for every in-range input pair.
- * Invariant (R9.1): all column xMm and y-positions are within paper margins.
  */
 export function layout(
   form: SeparableForm,
   ranges: Record<string, [number, number]>,
   paper: PaperSize,
 ): Result<NomogramGeometry> {
-  const paperDims = PAPER[paper];
-  const { marginMm, titleBlockMm, widthMm, heightMm } = paperDims;
+  const dims = PAPER[paper];
+  const H = dims.heightMm - 2 * dims.marginMm - dims.titleBlockMm - FOOT_MM;
+  const W = dims.widthMm - 2 * dims.marginMm - 2 * LABEL_ROOM_MM;
 
-  const drawingH = heightMm - 2 * marginMm - titleBlockMm;
-  if (drawingH <= 0) {
-    return { ok: false, error: `Paper '${paper}' is too small to fit any drawing area.` };
-  }
-
-  const usableW = widthMm - 2 * marginMm;
-
-  const { terms, outputVar, kind, constant } = form;
-
-  if (terms.length === 0) {
-    return { ok: false, error: `The formula has no variable terms; it is a constant and cannot be drawn as a nomogram.` };
-  }
-
-  // Build ScaleFunctions for each input term.
-  // For additive form: the term node is f_i(x_i); buildScale with kind='sum'.
-  // For multiplicative form: the term node is ln(g_i(x_i)), already in additive log-space;
-  //   use kind='sum' because the ln is already embedded in the node.
-  const inputScales: Array<{ term: Term; scale: ScaleFunction; varName: string; range: [number, number] }> = [];
-  for (const term of terms) {
+  const inputs: { variable: string; scale: ScaleFunction }[] = [];
+  for (const term of form.terms) {
     if (term.variable === 'const') continue;
     const range = ranges[term.variable];
-    if (!range) {
-      return { ok: false, error: `No range provided for variable '${term.variable}'.` };
+    if (!range) return { ok: false, error: `Give '${term.variable}' a range (lowest and highest value).` };
+    const s = buildScale(term, range[0], range[1], H, 'sum');
+    if (!s.ok) return s;
+    inputs.push({ variable: term.variable, scale: s.value });
+  }
+  if (inputs.length < 2) {
+    return { ok: false, error: `A nomogram needs at least two inputs; this formula has ${inputs.length}.` };
+  }
+  if (inputs.length > 5) {
+    return { ok: false, error: `DeadReckon draws up to five inputs on one sheet; this formula has ${inputs.length}.` };
+  }
+
+  // Combination ratios a_k = mL / (mL + mR) do not depend on x, so compute them first.
+  const ratios: number[] = [];
+  const combined: { m: number; lo: number }[] = [];
+  let left = { m: inputs[0]!.scale.modulus, lo: inputs[0]!.scale.lo };
+  for (let k = 1; k < inputs.length; k++) {
+    const r = inputs[k]!.scale;
+    ratios.push(left.m / (left.m + r.modulus));
+    left = { m: (left.m * r.modulus) / (left.m + r.modulus), lo: left.lo + r.lo };
+    combined.push(left);
+  }
+
+  // Abstract x positions: input0 at 0, input1 at 1, then input k at pivot_{k-1} + d_k.
+  const place = (ds: number[]) => {
+    const inX = [0, 1];
+    const cX: number[] = [ratios[0]!];
+    for (let k = 2; k < inputs.length; k++) {
+      const xr = cX[k - 2]! + ds[k - 2]!;
+      inX.push(xr);
+      cX.push(cX[k - 2]! + (xr - cX[k - 2]!) * ratios[k - 1]!);
     }
-    const sr = buildScale(term, range[0], range[1], drawingH, 'sum');
-    if (!sr.ok) return sr;
-    inputScales.push({ term, scale: sr.value, varName: term.variable, range });
-  }
+    return { inX, cX };
+  };
+  const minGap = (xs: number[]) => {
+    const s = [...xs].sort((p, q) => p - q);
+    const span = s[s.length - 1]! - s[0]!;
+    let g = Infinity;
+    for (let i = 1; i < s.length; i++) g = Math.min(g, s[i]! - s[i - 1]!);
+    return (g / span) * W;
+  };
 
-  if (inputScales.length < 2) {
-    return { ok: false, error: `A nomogram requires at least two input variables; only ${inputScales.length} found.` };
-  }
-
-  // Determine output variable range.
-  const outputRange = computeOutputRange(form, inputScales);
-  if (!outputRange.ok) return outputRange;
-
-  const [zMin, zMax] = outputRange.value;
-
-  // D = inter-column spacing so all stages fit in usable width.
-  // With N input variables there are (N-1) stages, each D mm wide.
-  const nStages = inputScales.length - 1;
-  const D = usableW / nStages;
-  if (D < 10) {
+  const choices = [0.5, 0.65, 0.8, 1, 1.25, 1.5, 1.8, 2.2];
+  let best: { inX: number[]; cX: number[] } | null = null;
+  let bestGap = -Infinity;
+  const nFree = inputs.length - 2;
+  const walk = (ds: number[]) => {
+    if (ds.length === nFree) {
+      const p = place(ds);
+      const xs = [...p.inX, ...p.cX];
+      if (Math.min(...xs) < -1e-12) return; // keep input 0 as the left edge
+      const g = minGap(xs);
+      if (g > bestGap) { bestGap = g; best = p; }
+      return;
+    }
+    for (const d of choices) walk([...ds, d]);
+  };
+  walk([]);
+  const chosen = best as { inX: number[]; cX: number[] } | null;
+  if (!chosen) return { ok: false, error: `Could not fit the scales across the sheet.` };
+  if (bestGap < MIN_GAP_MM) {
     return {
       ok: false,
-      error: `A ${inputScales.length}-input nomogram needs at least ${nStages * 10} mm of usable width; paper provides ${Math.round(usableW)} mm. Try a larger paper size.`,
+      error: `The scales would sit only ${bestGap.toFixed(0)} mm apart on ${paper}. Use fewer inputs or larger paper.`,
     };
   }
 
-  const columns:    ScaleColumn[] = [];
-  const pivotLines: PivotLine[]   = [];
+  const xmax = Math.max(...chosen.inX, ...chosen.cX);
+  const toMm = (x: number) => LABEL_ROOM_MM + (x / xmax) * W;
 
-  // We walk through input scales pairwise.
-  // leftScale tracks the current left column of the active stage.
-  const firstInput = inputScales[0]!;
+  const columns: ScaleColumn[] = [];
+  for (let k = 0; k < inputs.length; k++) {
+    const t = generateTicks(inputs[k]!.scale, { labelEnds: true });
+    if (!t.ok) return t;
+    columns.push({
+      xMm: toMm(chosen.inX[k]!),
+      scale: inputs[k]!.scale,
+      ticks: t.value,
+      variable: inputs[k]!.variable,
+      label: inputs[k]!.variable,
+    });
+  }
 
-  const ticks0R = generateTicks(firstInput.scale);
-  if (!ticks0R.ok) return ticks0R;
+  // Pivot lines carry the running sum t (abstract, unlabelled).
+  const pivotLines: PivotLine[] = [];
+  for (let k = 0; k < combined.length - 1; k++) {
+    const c = combined[k]!;
+    const tMin = c.lo;
+    const tMax = c.lo + H / c.m;
+    const s = scaleFromTransform('pivot', (t) => ({ ok: true, value: t }), tMin, tMax, H);
+    if (!s.ok) return s;
+    pivotLines.push({ xMm: toMm(chosen.cX[k]!), yMinMm: 0, yMaxMm: H, scale: s.value });
+  }
+
+  // Output: f_out(z) = t - constant, so z = t - c (sum) or exp(t - c) (product).
+  const last = combined[combined.length - 1]!;
+  const tLo = last.lo;
+  const tHi = last.lo + H / last.m;
+  const fOut = (z: number): Result<number> => {
+    if (form.kind === 'sum') return { ok: true, value: z - form.constant };
+    if (z <= 0) return { ok: false, error: `the result must be above zero on a log scale.` };
+    return { ok: true, value: Math.log(z) - form.constant };
+  };
+  const zA = form.kind === 'sum' ? tLo + form.constant : Math.exp(tLo + form.constant);
+  const zB = form.kind === 'sum' ? tHi + form.constant : Math.exp(tHi + form.constant);
+  const out = scaleFromTransform(form.outputVar, fOut, Math.min(zA, zB), Math.max(zA, zB), H);
+  if (!out.ok) return out;
+  const outTicks = generateTicks(out.value, { labelEnds: false });
+  if (!outTicks.ok) return outTicks;
   columns.push({
-    xMm: 0,
-    scale: firstInput.scale,
-    ticks: ticks0R.value,
-    variable: firstInput.varName,
-    label: firstInput.varName,
+    xMm: toMm(chosen.cX[chosen.cX.length - 1]!),
+    scale: out.value,
+    ticks: outTicks.value,
+    variable: 'output',
+    label: form.outputVar,
   });
-
-  let leftXMm = 0;
-  let leftScale = firstInput.scale;
-
-  for (let i = 1; i < inputScales.length; i++) {
-    const rightInput = inputScales[i]!;
-    const m1 = leftScale.modulus;
-    const m2 = rightInput.scale.modulus;
-
-    // Output/pivot x-position within this stage
-    const pivotX = leftXMm + D * m1 / (m1 + m2);
-    const rightX  = leftXMm + D;
-
-    if (i < inputScales.length - 1) {
-      // Intermediate stage: add right input, record pivot line, pivot becomes left for next stage.
-
-      const ticksRI = generateTicks(rightInput.scale);
-      if (!ticksRI.ok) return ticksRI;
-      columns.push({
-        xMm: rightX,
-        scale: rightInput.scale,
-        ticks: ticksRI.value,
-        variable: rightInput.varName,
-        label: rightInput.varName,
-      });
-
-      pivotLines.push({ xMm: pivotX, yMinMm: 0, yMaxMm: drawingH });
-
-      // Build the pivot scale.
-      // The pivot represents the intermediate sum t = f_1 + f_2.
-      // Its range: t_min = f1_min + f2_min = 0+0 = 0 (scales start at 0 by construction)
-      //            t_max = H/m1 + H/m2
-      // Its modulus = m1*m2/(m1+m2).
-      const pivotResult = buildPivotScale(leftScale, rightInput.scale, drawingH);
-      if (!pivotResult.ok) return pivotResult;
-
-      leftXMm  = pivotX;
-      leftScale = pivotResult.value;
-    } else {
-      // Last stage: the pivot IS the output scale.
-
-      const ticksRI = generateTicks(rightInput.scale);
-      if (!ticksRI.ok) return ticksRI;
-      columns.push({
-        xMm: rightX,
-        scale: rightInput.scale,
-        ticks: ticksRI.value,
-        variable: rightInput.varName,
-        label: rightInput.varName,
-      });
-
-      // Build output scale over [zMin, zMax] (or ln-space for product).
-      const outputScaleResult = buildOutputScale(form, zMin, zMax, drawingH);
-      if (!outputScaleResult.ok) return outputScaleResult;
-      const outputScale = outputScaleResult.value;
-
-      const ticksOut = generateTicks(outputScale);
-      if (!ticksOut.ok) return ticksOut;
-      columns.push({
-        xMm: pivotX,
-        scale: outputScale,
-        ticks: ticksOut.value,
-        variable: 'output',
-        label: outputVar,
-      });
-    }
-  }
-
-  // Check all column xMm values are within usable width
-  for (const col of columns) {
-    if (col.xMm < -1e-6 || col.xMm > usableW + 1e-6) {
-      return {
-        ok: false,
-        error: `Column for '${col.variable}' at x=${col.xMm.toFixed(1)} mm exceeds the usable width of ${usableW.toFixed(1)} mm.`,
-      };
-    }
-  }
 
   return {
     ok: true,
     value: {
-      paper: paperDims,
+      paper: dims,
       columns,
       pivotLines,
-      drawingOriginMm: { x: marginMm, y: marginMm + titleBlockMm },
-      drawingHeightMm: drawingH,
+      drawingOriginMm: { x: dims.marginMm, y: dims.marginMm + dims.titleBlockMm },
+      drawingHeightMm: H,
+      drawingWidthMm: W + 2 * LABEL_ROOM_MM,
+      kind: form.kind,
     },
   };
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Compute [zMin, zMax] by evaluating each term at its domain extremes and summing.
- * For additive: z = sum_i(f_i(x_i)) + constant.
- * For multiplicative (terms are ln-nodes): ln(z) = sum_i(term_i) + constant → z = exp(...).
- */
-function computeOutputRange(
-  form: SeparableForm,
-  inputScales: Array<{ term: Term; scale: ScaleFunction; varName: string; range: [number, number] }>,
-): Result<[number, number]> {
-  const N = 20; // samples per variable
-  let lMin = Infinity, lMax = -Infinity;
-
-  function sample(idx: number, sumSoFar: number) {
-    if (idx === inputScales.length) {
-      const val = sumSoFar + form.constant;
-      if (val < lMin) lMin = val;
-      if (val > lMax) lMax = val;
-      return;
-    }
-    const { term, varName, range } = inputScales[idx]!;
-    const [lo, hi] = range;
-    for (let i = 0; i <= N; i++) {
-      const v = lo + (hi - lo) * (i / N);
-      const r = evaluate(term.node, { [varName]: v });
-      if (r.ok && isFinite(r.value)) {
-        sample(idx + 1, sumSoFar + r.value);
-      }
-    }
-  }
-  sample(0, 0);
-
-  if (!isFinite(lMin) || !isFinite(lMax)) {
-    return { ok: false, error: `Could not determine the output range; check the input ranges and formula.` };
-  }
-  if (Math.abs(lMax - lMin) < 1e-12) {
-    return { ok: false, error: `The output variable has zero range over the given input ranges; the formula produces a constant output.` };
-  }
-
-  if (form.kind === 'product') {
-    return { ok: true, value: [Math.exp(lMin), Math.exp(lMax)] };
-  }
-  return { ok: true, value: [lMin, lMax] };
-}
-
-/**
- * Build the output ScaleFunction over [zMin, zMax].
- * Additive: f(z) = z.
- * Multiplicative: f(z) = ln(z), so we use kind='product' in buildScale to apply ln.
- */
-function buildOutputScale(
-  form: SeparableForm,
-  zMin: number,
-  zMax: number,
-  drawingH: number,
-): Result<ScaleFunction> {
-  const outputTerm: Term = {
-    variable: form.outputVar,
-    node: { kind: 'Var', name: form.outputVar },
-  };
-  return buildScale(outputTerm, zMin, zMax, drawingH, form.kind);
-}
-
-/**
- * Build a ScaleFunction for the intermediate pivot of a two-input stage.
- *
- * The pivot represents the running sum t = f_left + f_right (in log space for product).
- * Its modulus = m1*m2/(m1+m2) where m1, m2 are the two input scale moduli.
- * Its domain is [0, H/m1 + H/m2] (the sum range in transformed space).
- * Its physical height = drawingH (by the two-input geometry construction).
- */
-function buildPivotScale(
-  leftScale: ScaleFunction,
-  rightScale: ScaleFunction,
-  drawingH: number,
-): Result<ScaleFunction> {
-  const m1     = leftScale.modulus;
-  const m2     = rightScale.modulus;
-  const mPivot = m1 * m2 / (m1 + m2);
-
-  // t ranges from 0 to wSpan = H/m1 + H/m2 in transformed units
-  const wSpan = drawingH / m1 + drawingH / m2;
-
-  // The pivot physical height: mPivot * wSpan = m1*m2/(m1+m2) * (H/m1 + H/m2)
-  //   = H * m2/(m1+m2) + H * m1/(m1+m2) = H ✓
-  const pivotTerm: Term = {
-    variable: '__pivot__',
-    node: { kind: 'Var', name: '__pivot__' },
-  };
-  return buildScale(pivotTerm, 0, wSpan, drawingH, 'sum');
 }

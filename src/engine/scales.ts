@@ -1,53 +1,121 @@
 /**
- * Functional scales: value <-> position (mm).
+ * Functional scales: the bijection between a variable's value and its height (mm).
  *
- * Invariant (R3.1): value(position(v)) === v within 1e-12 relative error.
- * Invariant (R3.2): position is strictly monotone over [domainMin, domainMax].
+ * Every scale is built from a transform u(v) that is strictly monotone over the domain
+ * (increasing OR decreasing). With lo = min u and hi = max u over the domain:
  *
- * Note: bisect is defined here provisionally and replaced with the import
- * from read.ts once Task 7 is complete.
+ *     position(v) = modulus * (u(v) - lo),   modulus = heightMm / (hi - lo) > 0
+ *
+ * so every scale spans exactly [0, heightMm]. A decreasing transform simply runs
+ * top-to-bottom: small values sit high on the sheet.
+ *
+ * Invariant (R3.1): value(position(v)) === v within 1e-9 relative error.
+ * Invariant (R3.2): position is strictly monotone (either direction) over the domain.
  */
 
-import { type ASTNode, type Result, evaluate } from './ast';
+import type { Result } from './ast';
+import { evaluate } from './ast';
 import type { Term } from './separate';
 import { bisect } from './read';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-/**
- * A compiled scale.
- *
- * Invariant (R3.1): value(position(v)) === v within 1e-12 relative error
- *   for all v in [domainMin, domainMax].
- * Invariant (R3.2): position is strictly monotone — position(v1) < position(v2)
- *   for all v1 < v2 in [domainMin, domainMax].
- */
 export type ScaleFunction = {
   domainMin: number;
   domainMax: number;
   rangeMin:  number;   // position(domainMin), mm
   rangeMax:  number;   // position(domainMax), mm
-  /** Modulus: mm per unit of the transformed function value. */
+  /** Modulus: mm per unit of the transformed value u. Always > 0. */
   modulus:   number;
+  /** min of u over the domain (u at position 0). */
+  lo:        number;
+  /** true when position grows with value. */
+  increasing: boolean;
+  /** The transformed value u(v) that this scale plots linearly. */
+  transform(v: number): Result<number>;
   position(v: number): Result<number>;
   value(mm: number): Result<number>;
 };
 
-// ---------------------------------------------------------------------------
-// buildScale
-// ---------------------------------------------------------------------------
+const SAMPLES = 64;
 
 /**
- * Builds a ScaleFunction for a single term f(x) over [xMin, xMax],
- * scaled to fit within [0, heightMm].
- *
- * For 'sum':     position(x) = modulus * (f(x) - f(xMin))
- * For 'product': position(x) = modulus * (ln(f(x)) - ln(f(xMin)))
- *   where modulus = heightMm / (transformed_max - transformed_min)
- *
- * Returns an error if the scale is not strictly monotone (checked via 50 samples).
+ * Builds a scale from a raw transform u(v) over [vMin, vMax].
+ * `modulus` defaults to the one that makes the scale exactly `heightMm` tall.
+ */
+export function scaleFromTransform(
+  name: string,
+  u: (v: number) => Result<number>,
+  vMin: number,
+  vMax: number,
+  heightMm: number,
+): Result<ScaleFunction> {
+  if (!(vMin < vMax)) {
+    return { ok: false, error: `The range for '${name}' must have its minimum below its maximum.` };
+  }
+  // Sample to prove strict monotonicity and find the transform's extent.
+  const us: number[] = [];
+  for (let i = 0; i <= SAMPLES; i++) {
+    const v = vMin + ((vMax - vMin) * i) / SAMPLES;
+    const r = u(v);
+    if (!r.ok) return { ok: false, error: `'${name}' cannot be drawn at ${fmt(v)}: ${r.error}` };
+    if (!Number.isFinite(r.value)) return { ok: false, error: `'${name}' is not finite at ${fmt(v)}.` };
+    us.push(r.value);
+  }
+  const increasing = us[SAMPLES]! > us[0]!;
+  for (let i = 1; i < us.length; i++) {
+    const d = us[i]! - us[i - 1]!;
+    if (d === 0 || (d > 0) !== increasing) {
+      return {
+        ok: false,
+        error: `'${name}' is not one-to-one between ${fmt(vMin)} and ${fmt(vMax)}, so it cannot be read off a straight scale. Narrow its range so it only rises or only falls.`,
+      };
+    }
+  }
+  const lo = Math.min(us[0]!, us[SAMPLES]!);
+  const hi = Math.max(us[0]!, us[SAMPLES]!);
+  const modulus = heightMm / (hi - lo);
+
+  const tol = 1e-9 * Math.max(Math.abs(vMin), Math.abs(vMax), 1);
+
+  function position(v: number): Result<number> {
+    if (v < vMin - tol || v > vMax + tol) {
+      return { ok: false, error: `${fmt(v)} is outside the range ${fmt(vMin)} to ${fmt(vMax)} for '${name}'.` };
+    }
+    const r = u(Math.min(vMax, Math.max(vMin, v)));
+    if (!r.ok) return r;
+    return { ok: true, value: modulus * (r.value - lo) };
+  }
+
+  function value(mm: number): Result<number> {
+    const slack = 1e-9 * heightMm + 1e-12;
+    if (mm < -slack || mm > heightMm + slack) {
+      return { ok: false, error: `That point is off the '${name}' scale.` };
+    }
+    const target = lo + Math.min(heightMm, Math.max(0, mm)) / modulus;
+    return bisect((v) => {
+      const r = u(v);
+      return r.ok ? r.value - target : NaN;
+    }, vMin, vMax);
+  }
+
+  const p0 = position(vMin);
+  const p1 = position(vMax);
+  if (!p0.ok) return p0;
+  if (!p1.ok) return p1;
+
+  return {
+    ok: true,
+    value: {
+      domainMin: vMin, domainMax: vMax,
+      rangeMin: p0.value, rangeMax: p1.value,
+      modulus, lo, increasing,
+      transform: u, position, value,
+    },
+  };
+}
+
+/**
+ * Builds a ScaleFunction for a single term f(x) over [xMin, xMax], fitted to [0, heightMm].
+ * 'sum': u = f(x). 'product': u = ln f(x) (f must stay strictly positive).
  */
 export function buildScale(
   term: Term,
@@ -56,110 +124,22 @@ export function buildScale(
   heightMm: number,
   kind: 'sum' | 'product',
 ): Result<ScaleFunction> {
-  const varName = term.variable === 'const' ? null : term.variable;
-  if (varName === null) {
+  if (term.variable === 'const') {
     return { ok: false, error: `Cannot build a scale for a constant term.` };
   }
-
-  // Evaluate the scale function at a given x
-  function f(x: number): Result<number> {
-    const r = evaluate(term.node, { [varName!]: x });
+  const name = term.variable;
+  const u = (x: number): Result<number> => {
+    const r = evaluate(term.node, { [name]: x });
     if (!r.ok) return r;
     if (kind === 'product') {
-      if (r.value <= 0) {
-        return { ok: false, error: `'ln(${r.value})' is undefined when value ≤ 0 for '${varName}'.` };
-      }
+      if (r.value <= 0) return { ok: false, error: `it must stay above zero to use a log scale.` };
       return { ok: true, value: Math.log(r.value) };
     }
     return r;
-  }
-
-  const fMin = f(xMin);
-  if (!fMin.ok) return fMin;
-  const fMax = f(xMax);
-  if (!fMax.ok) return fMax;
-
-  const span = fMax.value - fMin.value;
-  if (!isFinite(span) || span === 0) {
-    return { ok: false, error: `Scale for '${varName}' has zero range over [${xMin}, ${xMax}]. The function is constant on this interval.` };
-  }
-
-  // Capture the actual values (TypeScript narrows Result<T> at the call site but not in closures)
-  const fMinVal = fMin.value;
-  const modulus = heightMm / span;
-
-  // Position function: mm from origin (bottom of scale)
-  function position(v: number): Result<number> {
-    if (v < xMin - 1e-12 * Math.abs(xMin) || v > xMax + 1e-12 * Math.abs(xMax)) {
-      return { ok: false, error: `Value ${v} is outside the domain [${xMin}, ${xMax}] for '${varName}'.` };
-    }
-    const fv = f(v);
-    if (!fv.ok) return fv;
-    return { ok: true, value: modulus * (fv.value - fMinVal) };
-  }
-
-  // Value function: invert via bisection
-  function value(mm: number): Result<number> {
-    const rMin = 0;
-    const rMax = heightMm;
-    // Allow tiny floating-point slack
-    const eps = 1e-9 * heightMm;
-    if (mm < rMin - eps || mm > rMax + eps) {
-      return { ok: false, error: `Position ${mm} mm is outside the scale range [0, ${heightMm}] for '${varName}'.` };
-    }
-    // Clamp
-    const mmClamped = Math.max(rMin, Math.min(rMax, mm));
-    // Target f-value
-    const target = fMinVal + mmClamped / modulus;
-    // Bisect on g(x) = f(x) - target
-    const r = bisect(
-      (x: number) => {
-        const fv = f(x);
-        return fv.ok ? fv.value - target : NaN;
-      },
-      xMin,
-      xMax,
-    );
-    return r;
-  }
-
-  // Verify strict monotonicity over 50 samples
-  const N = 50;
-  let prevPos: number | null = null;
-  for (let i = 0; i <= N; i++) {
-    const v = xMin + (xMax - xMin) * (i / N);
-    const p = position(v);
-    if (!p.ok) return { ok: false, error: `Scale for '${varName}' hit a domain error at v=${v}: ${p.error}` };
-    if (prevPos !== null) {
-      // Allow exactly equal only at the same point; strict monotone otherwise
-      if (p.value === prevPos && i > 0) {
-        return { ok: false, error: `Scale for '${varName}' is not strictly monotone over [${xMin}, ${xMax}]. Check that f(${varName}) is a one-to-one function on this interval.` };
-      }
-      // Check consistent direction (allow either increasing or decreasing)
-      if (i === 1) {
-        // Set expected direction
-      }
-    }
-    prevPos = p.value;
-  }
-
-  // Verify direction consistency
-  const posMin = position(xMin);
-  const posMax = position(xMax);
-  if (!posMin.ok || !posMax.ok) {
-    return { ok: false, error: `Scale for '${varName}' domain error at endpoints.` };
-  }
-
-  // Build the final ScaleFunction
-  const scale: ScaleFunction = {
-    domainMin: xMin,
-    domainMax: xMax,
-    rangeMin: posMin.value,
-    rangeMax: posMax.value,
-    modulus,
-    position,
-    value,
   };
+  return scaleFromTransform(name, u, xMin, xMax, heightMm);
+}
 
-  return { ok: true, value: scale };
+function fmt(v: number): string {
+  return Number.isInteger(v) ? String(v) : String(parseFloat(v.toPrecision(6)));
 }
