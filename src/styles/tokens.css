@@ -1,0 +1,46 @@
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../assets/fonts/Fraunces.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../assets/fonts/Fraunces-Italic.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../assets/fonts/JetBrainsMono.woff2') format('woff2');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ink-0: #0b0a10;
+  --ink-1: #15131d;
+  --ink-2: #221f2e;
+  --ink-3: #322d42;
+  --bone: #e9e2d0;
+  --bone-dim: #a59d8a;
+  --bone-faint: #6f6858;
+  --ember: #ff8a3d;
+  --ember-soft: rgba(255, 138, 61, 0.18);
+  --ghost: #9fe8d0;
+  --blood: #e0524a;
+
+  /* The sheet on screen: aged bone paper with brown-black ink. */
+  --paper: #efe7d4;
+  --paper-ink: #1c1512;
+
+  --serif: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+
+  --radius: 10px;
+  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+  color-scheme: dark;
+}

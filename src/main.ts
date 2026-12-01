@@ -1,3 +1,12 @@
-// DeadReckon — entry point
-// UI wiring lives in src/ui/app.ts; this file just boots it.
-export {};
+import './styles/app.css';
+import { start } from './ui/app';
+
+start();
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      /* offline support is a bonus; the app works without it */
+    });
+  });
+}
