@@ -1,0 +1,8 @@
+Before calculators, engineers, navigators and nurses carried paper computers called nomograms. Lay a ruler across the scales, and read the answer. Calculators killed them. DeadReckon brings them back.
+Type any formula. Here, body surface area, used for dosing. DeadReckon separates the maths into scales, lays them out so that a straight line through any inputs lands on the true answer, and draws a print-ready sheet as you type.
+Drag the ember pins, and the spirit thread reads the answer, live. Drag the answer instead, and it solves backwards. How long should this bag run, to drip at thirty drops a minute?
+Every sheet is certified. DeadReckon checks hundreds of points, and prints the worst-case reading error for a ruler placed to a quarter of a millimetre.
+The Crypt holds nine certified specimens, from drip rates and child paracetamol doses to off-grid battery sizing. Three or more inputs chain through pivot lines, just like the charts of the nineteen-twenties.
+Then print it, laminate it, and pin it to the wall. The paper needs no battery, no signal, and no screen. Medical sheets carry a safety note, and the app itself works offline.
+Built with Kiro. Steering files hold the nomography maths as the source of truth. Specs turned each invariant into a property test, and one caught a real layout bug in the first engine. Hooks rerun the tests on every save, and recertify every specimen before the agent may stop.
+DeadReckon. The nomogram is dead. Long live the nomogram.

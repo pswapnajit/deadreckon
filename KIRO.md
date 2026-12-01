@@ -19,7 +19,7 @@ Everything below lives in [`.kiro/`](.kiro) and is committed. Raw Kiro CLI trans
 
 **What worked:** `fileMatch` kept the long maths file out of UI work and put it in front of Kiro whenever it touched the engine. When Kiro's first layout drifted from the steering, the fix was to point at the steering, not to re-explain the maths.
 
-## 2. Specs: four features, written before code
+## 2. Specs: three features, written before code
 
 We wrote a one-page brief ([`.kiro/specs/BRIEF.md`](.kiro/specs/BRIEF.md)) and asked Kiro, in spec mode, to produce requirements (EARS style), a design and a task list for each feature:
 
@@ -73,6 +73,6 @@ Each fix went back into [`nomography.md`](.kiro/steering/nomography.md) first, t
 
 ## Numbers
 
-- 6 steering files, 4 specs (3 complete), 4 hooks, 2 custom agents, 1 MCP server.
+- 6 steering files, 3 specs (a fourth was blocked by the credit limit), 4 hooks, 2 custom agents, 1 MCP server.
 - 207 tests (unit, property and acceptance), about 15 s.
 - 9 certified specimens; the worst promised error is ±2.5% (P = I²R).

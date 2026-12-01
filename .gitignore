@@ -5,3 +5,4 @@ dist/
 .env
 docs/print-audit/*.png
 CREDITS-REQUEST.md
+submission/

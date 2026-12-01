@@ -40,7 +40,7 @@ Everything is pure TypeScript in `src/engine/`, covered by **207 tests including
 
 ## Built with Kiro
 
-See [KIRO.md](KIRO.md) for the full story. In short: steering files hold the product, tech and **nomography maths**; four specs (engine, printable sheet, séance UI, specimens) carry EARS requirements, designs and task lists; hooks re-run related tests and an engine-purity check on every save and re-certify every specimen before the agent stops; custom agents review the geometry (`nomographer`) and inspect print output through the Playwright MCP server (`print-inspector`).
+See [KIRO.md](KIRO.md) for the full story. In short: steering files hold the product, tech and **nomography maths**; three specs (engine, printable sheet, séance UI) carry EARS requirements, designs and task lists; hooks re-run related tests and an engine-purity check on every save and re-certify every specimen before the agent stops; custom agents review the geometry (`nomographer`) and inspect print output through the Playwright MCP server (`print-inspector`).
 
 ## Run it
 

@@ -1,0 +1,54 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Fraunces;src:url('../../src/assets/fonts/Fraunces.woff2');font-weight:100 900}
+@font-face{font-family:Fraunces;src:url('../../src/assets/fonts/Fraunces-Italic.woff2');font-style:italic;font-weight:100 900}
+@font-face{font-family:JBM;src:url('../../src/assets/fonts/JetBrainsMono.woff2');font-weight:100 800}
+*{box-sizing:border-box;margin:0}
+html{zoom:0.8}html,body{width:1600px;height:900px;background:#0b0a10;color:#e9e2d0;font-family:JBM,monospace;overflow:hidden}
+body{background:radial-gradient(ellipse at 50% 40%,#221a14 0%,#0b0a10 65%)}
+.card{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.on{display:flex}
+h1{font-family:Fraunces;font-weight:600;font-size:132px;letter-spacing:-2px}
+h1 i{color:#ff8a3d;font-style:italic}
+.tag{font-family:Fraunces;font-size:44px;margin-top:18px;color:#e9e2d0}
+.tag i{color:#ff8a3d}
+.small{margin-top:46px;font-size:22px;letter-spacing:6px;text-transform:uppercase;color:#a59d8a}
+.ghost{color:#9fe8d0}
+.k h2{font-family:Fraunces;font-size:72px;font-weight:600;margin-bottom:44px}
+.k h2 i{color:#ff8a3d}
+.grid{display:grid;grid-template-columns:repeat(4,330px);gap:22px}
+.box{border:1px solid #322d42;background:#15131d;border-radius:14px;padding:26px 24px;text-align:left;height:300px;opacity:0;transform:translateY(14px);transition:none}
+.box.show{opacity:1;transform:none}
+.box b{display:block;font-family:Fraunces;font-size:34px;color:#ff8a3d;margin-bottom:14px;font-weight:600}
+.box code{display:block;color:#9fe8d0;font-size:15px;margin-bottom:14px}
+.box p{font-size:19px;line-height:1.5;color:#e9e2d0}
+.quote{margin-top:34px;max-width:1390px;border-left:3px solid #ff8a3d;padding:14px 22px;text-align:left;font-size:20px;color:#a59d8a;opacity:0}
+.quote.show{opacity:1}
+.quote span{color:#e9e2d0}
+.url{font-size:40px;color:#9fe8d0;margin-top:34px}
+.mark{width:120px;height:120px;margin-bottom:30px}
+</style></head><body>
+<section class="card" id="title">
+  <svg class="mark" viewBox="0 0 32 32"><g stroke="#e9e2d0" stroke-width="2.2" stroke-linecap="round"><path d="M7 5v22M16 5v22M25 5v22"/></g><path d="M4 22 28 9" stroke="#ff8a3d" stroke-width="2.6" stroke-linecap="round"/></svg>
+  <h1>Dead<i>Reckon</i></h1>
+  <div class="tag">The nomogram is dead. <i>Long live the nomogram.</i></div>
+  <div class="small">Kiroween 2026 · Resurrection</div>
+</section>
+<section class="card k" id="kiro">
+  <h2>Built with <i>Kiro</i></h2>
+  <div class="grid">
+    <div class="box"><b>Steering</b><code>.kiro/steering/nomography.md</code><p>The geometry, moduli, pivots, ticks and accuracy maths, as the single source of truth.</p></div>
+    <div class="box"><b>Specs</b><code>.kiro/specs/ × 3</code><p>EARS requirements, designs and task lists. Every invariant became a fast-check property test.</p></div>
+    <div class="box"><b>Hooks</b><code>.kiro/hooks/</code><p>Related tests and an engine-purity check on every save. Every specimen re-certified before the agent may stop.</p></div>
+    <div class="box"><b>Agents</b><code>.kiro/agents/</code><p><span class="ghost">nomographer</span> reviews the maths. <span class="ghost">print-inspector</span> checks print output via Playwright MCP.</p></div>
+  </div>
+  <div class="quote">Property test, shrunk counterexample <span>xMax = 1, yMax ≈ 1</span> → answer scale placed at the midpoint whatever the moduli. <span>Kiro found and fixed it in the same session.</span></div>
+</section>
+<section class="card" id="outro">
+  <svg class="mark" viewBox="0 0 32 32"><g stroke="#e9e2d0" stroke-width="2.2" stroke-linecap="round"><path d="M7 5v22M16 5v22M25 5v22"/></g><path d="M4 22 28 9" stroke="#ff8a3d" stroke-width="2.6" stroke-linecap="round"/></svg>
+  <h1>Dead<i>Reckon</i></h1>
+  <div class="tag">No battery. No signal. No screen.</div>
+  <div class="url">pswapnajit.github.io/deadreckon</div>
+  <div class="small">MIT · github.com/pswapnajit/deadreckon · #KiroweenHackathon26</div>
+</section>
+<script>const c=new URLSearchParams(location.search).get('card');document.getElementById(c).classList.add('on')</script>
+</body></html>
