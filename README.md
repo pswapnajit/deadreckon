@@ -5,6 +5,8 @@
 DeadReckon resurrects the *nomogram*, the paper "computer" that engineers, navigators and doctors used for about ninety years before pocket calculators killed it. Type any formula. DeadReckon draws a print-ready sheet that calculates with a straightedge and no power, and certifies how accurately it can be read.
 
 **Live app:** https://pswapnajit.github.io/deadreckon/ (no sign-up; works offline after your first visit)
+**Demo video:** https://youtu.be/IIS-B7FE28w (1:44)
+**Devpost:** https://devpost.com/software/deadreckon-x4gi5q
 **Kiroween 2026 category:** Resurrection
 
 ![DeadReckon](docs/hero.png)
