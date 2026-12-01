@@ -72,6 +72,11 @@ const LABEL_ROOM_MM = 14;
 export const MIN_GAP_MM = 12;
 /** Space under the scales for the variable names and units. */
 const FOOT_MM = 20;
+/**
+ * Largest ratio allowed between input moduli. Past it the answer scale would crowd against
+ * one input, so the over-tall scale is shortened (and centred), as hand nomographers did.
+ */
+export const MAX_MODULUS_RATIO = 3;
 
 type Stage = { m: number; lo: number; x: number };
 
@@ -98,6 +103,19 @@ export function layout(
     if (!s.ok) return s;
     inputs.push({ variable: term.variable, scale: s.value });
   }
+  // Balance the moduli: shorten any scale that is far more stretched than the flattest one.
+  const mMin = Math.min(...inputs.map((i) => i.scale.modulus));
+  for (let k = 0; k < inputs.length; k++) {
+    const s = inputs[k]!.scale;
+    if (s.modulus <= MAX_MODULUS_RATIO * mMin * (1 + 1e-9)) continue;
+    const m = MAX_MODULUS_RATIO * mMin;
+    const len = (H * m) / s.modulus;
+    const term = form.terms.find((t) => t.variable === inputs[k]!.variable)!;
+    const r = ranges[term.variable]!;
+    const short = buildScale(term, r[0], r[1], H, 'sum', { modulus: m, offsetMm: (H - len) / 2 });
+    if (!short.ok) return short;
+    inputs[k] = { variable: inputs[k]!.variable, scale: short.value };
+  }
   if (inputs.length < 2) {
     return { ok: false, error: `A nomogram needs at least two inputs; this formula has ${inputs.length}.` };
   }
@@ -105,28 +123,9 @@ export function layout(
     return { ok: false, error: `DeadReckon draws up to five inputs on one sheet; this formula has ${inputs.length}.` };
   }
 
-  // Combination ratios a_k = mL / (mL + mR) do not depend on x, so compute them first.
-  const ratios: number[] = [];
-  const combined: { m: number; lo: number }[] = [];
-  let left = { m: inputs[0]!.scale.modulus, lo: inputs[0]!.scale.lo };
-  for (let k = 1; k < inputs.length; k++) {
-    const r = inputs[k]!.scale;
-    ratios.push(left.m / (left.m + r.modulus));
-    left = { m: (left.m * r.modulus) / (left.m + r.modulus), lo: left.lo + r.lo };
-    combined.push(left);
-  }
-
-  // Abstract x positions: input0 at 0, input1 at 1, then input k at pivot_{k-1} + d_k.
-  const place = (ds: number[]) => {
-    const inX = [0, 1];
-    const cX: number[] = [ratios[0]!];
-    for (let k = 2; k < inputs.length; k++) {
-      const xr = cX[k - 2]! + ds[k - 2]!;
-      inX.push(xr);
-      cX.push(cX[k - 2]! + (xr - cX[k - 2]!) * ratios[k - 1]!);
-    }
-    return { inX, cX };
-  };
+  // Which inputs combine first changes the spacing, so try every order (at most 5! = 120).
+  type Placement = { inX: number[]; cX: number[] };
+  type Plan = { order: typeof inputs; ratios: number[]; combined: { m: number; lo: number }[]; p: Placement; gap: number };
   const minGap = (xs: number[]) => {
     const s = [...xs].sort((p, q) => p - q);
     const span = s[s.length - 1]! - s[0]!;
@@ -134,25 +133,65 @@ export function layout(
     for (let i = 1; i < s.length; i++) g = Math.min(g, s[i]! - s[i - 1]!);
     return (g / span) * W;
   };
-
-  const choices = [0.5, 0.65, 0.8, 1, 1.25, 1.5, 1.8, 2.2];
-  let best: { inX: number[]; cX: number[] } | null = null;
-  let bestGap = -Infinity;
-  const nFree = inputs.length - 2;
-  const walk = (ds: number[]) => {
-    if (ds.length === nFree) {
-      const p = place(ds);
-      const xs = [...p.inX, ...p.cX];
-      if (Math.min(...xs) < -1e-12) return; // keep input 0 as the left edge
-      const g = minGap(xs);
-      if (g > bestGap) { bestGap = g; best = p; }
-      return;
+  // Distance from each pivot to the next input, in units of the first gap. Negative values
+  // put the next input on the left of the pivot.
+  const choices = [0.3, 0.4, 0.5, 0.65, 0.8, 1, 1.25, 1.5, 1.8, 2.2, 2.6, 3, -0.5, -1, -1.5, -2.2];
+  const coarse = [0.4, 0.65, 1, 1.5, 2.2, 3, -0.6, -1.5];
+  const plan = (order: typeof inputs, choices: number[]): Plan | null => {
+    // Combination ratios a_k = mL / (mL + mR) do not depend on x, so compute them first.
+    const ratios: number[] = [];
+    const combined: { m: number; lo: number }[] = [];
+    let left = { m: order[0]!.scale.modulus, lo: order[0]!.scale.lo };
+    for (let k = 1; k < order.length; k++) {
+      const r = order[k]!.scale;
+      ratios.push(left.m / (left.m + r.modulus));
+      left = { m: (left.m * r.modulus) / (left.m + r.modulus), lo: left.lo + r.lo };
+      combined.push(left);
     }
-    for (const d of choices) walk([...ds, d]);
+    // Abstract x positions: input0 at 0, input1 at 1, then input k at pivot_{k-1} + d_k.
+    const place = (ds: number[]): Placement => {
+      const inX = [0, 1];
+      const cX: number[] = [ratios[0]!];
+      for (let k = 2; k < order.length; k++) {
+        const xr = cX[k - 2]! + ds[k - 2]!;
+        inX.push(xr);
+        cX.push(cX[k - 2]! + (xr - cX[k - 2]!) * ratios[k - 1]!);
+      }
+      return { inX, cX };
+    };
+    let best: Placement | null = null;
+    let bestGap = -Infinity;
+    const nFree = order.length - 2;
+    const walk = (ds: number[]) => {
+      if (ds.length === nFree) {
+        const p = place(ds);
+        const g = minGap([...p.inX, ...p.cX]);
+        if (g > bestGap) { bestGap = g; best = p; }
+        return;
+      }
+      for (const d of choices) walk([...ds, d]);
+    };
+    walk([]);
+    return best ? { order, ratios, combined, p: best, gap: bestGap } : null;
   };
-  walk([]);
-  const chosen = best as { inX: number[]; cX: number[] } | null;
-  if (!chosen) return { ok: false, error: `Could not fit the scales across the sheet.` };
+  const perms = <T,>(xs: T[]): T[][] =>
+    xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r]));
+  // Keep the formula's own order when it fits comfortably; reorder only to rescue a crowded sheet.
+  let bestPlan: Plan | null = plan(inputs, choices);
+  if (inputs.length > 2 && (!bestPlan || bestPlan.gap < 1.5 * MIN_GAP_MM)) {
+    for (const order of perms(inputs).slice(1)) {
+      const pl = plan(order, inputs.length > 4 ? coarse : choices);
+      if (pl && (!bestPlan || pl.gap > bestPlan.gap + 1)) bestPlan = pl;
+    }
+  }
+  if (!bestPlan) return { ok: false, error: `Could not fit the scales across the sheet.` };
+  inputs.splice(0, inputs.length, ...bestPlan.order);
+  const combined = bestPlan.combined;
+  const bestGap = bestPlan.gap;
+  const best: Placement = bestPlan.p;
+  // Shift so the leftmost line sits at abstract 0.
+  const xmin = Math.min(...best.inX, ...best.cX);
+  const chosen: Placement = { inX: best.inX.map((x) => x - xmin), cX: best.cX.map((x) => x - xmin) };
   if (bestGap < MIN_GAP_MM) {
     return {
       ok: false,

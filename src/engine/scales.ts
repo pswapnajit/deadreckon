@@ -47,6 +47,7 @@ export function scaleFromTransform(
   vMin: number,
   vMax: number,
   heightMm: number,
+  opts: { modulus?: number; offsetMm?: number } = {},
 ): Result<ScaleFunction> {
   if (!(vMin < vMax)) {
     return { ok: false, error: `The range for '${name}' must have its minimum below its maximum.` };
@@ -70,9 +71,15 @@ export function scaleFromTransform(
       };
     }
   }
-  const lo = Math.min(us[0]!, us[SAMPLES]!);
+  const uLo = Math.min(us[0]!, us[SAMPLES]!);
   const hi = Math.max(us[0]!, us[SAMPLES]!);
-  const modulus = heightMm / (hi - lo);
+  // A shortened scale (smaller modulus) sits offsetMm above the foot. Folding the offset into
+  // lo keeps position = modulus * (u - lo), so pivots and the answer scale combine unchanged.
+  const modulus = opts.modulus ?? heightMm / (hi - uLo);
+  const offsetMm = opts.offsetMm ?? 0;
+  const lo = uLo - offsetMm / modulus;
+  const posLo = offsetMm;
+  const posHi = offsetMm + modulus * (hi - uLo);
 
   const tol = 1e-9 * Math.max(Math.abs(vMin), Math.abs(vMax), 1);
 
@@ -87,10 +94,10 @@ export function scaleFromTransform(
 
   function value(mm: number): Result<number> {
     const slack = 1e-9 * heightMm + 1e-12;
-    if (mm < -slack || mm > heightMm + slack) {
+    if (mm < posLo - slack || mm > posHi + slack) {
       return { ok: false, error: `That point is off the '${name}' scale.` };
     }
-    const target = lo + Math.min(heightMm, Math.max(0, mm)) / modulus;
+    const target = lo + Math.min(posHi, Math.max(posLo, mm)) / modulus;
     return bisect((v) => {
       const r = u(v);
       return r.ok ? r.value - target : NaN;
@@ -123,6 +130,7 @@ export function buildScale(
   xMax: number,
   heightMm: number,
   kind: 'sum' | 'product',
+  opts: { modulus?: number; offsetMm?: number } = {},
 ): Result<ScaleFunction> {
   if (term.variable === 'const') {
     return { ok: false, error: `Cannot build a scale for a constant term.` };
@@ -137,7 +145,7 @@ export function buildScale(
     }
     return r;
   };
-  return scaleFromTransform(name, u, xMin, xMax, heightMm);
+  return scaleFromTransform(name, u, xMin, xMax, heightMm, opts);
 }
 
 function fmt(v: number): string {

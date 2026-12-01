@@ -47,7 +47,7 @@ export class Ruler {
     this.H = g.drawingHeightMm;
     for (const c of this.inputs) {
       const v = values[c.variable];
-      const mid = c.scale.value(this.H / 2);
+      const mid = c.scale.value((c.scale.rangeMin + c.scale.rangeMax) / 2);
       if (v === undefined || !Number.isFinite(v) || v < c.scale.domainMin || v > c.scale.domainMax) {
         this.values[c.variable] = mid.ok ? niceRound(mid.value) : c.scale.domainMin;
       }
@@ -148,7 +148,8 @@ export class Ruler {
   private setFromPosition(c: ScaleColumn, pos: number) {
     const p = Math.max(0, Math.min(this.H, pos));
     if (c.variable !== 'output') {
-      const v = c.scale.value(p);
+      const a = Math.min(c.scale.rangeMin, c.scale.rangeMax), b = Math.max(c.scale.rangeMin, c.scale.rangeMax);
+      const v = c.scale.value(Math.max(a, Math.min(b, pos)));
       if (!v.ok) return;
       this.values[c.variable] = v.value;
       this.touch(c.variable);
@@ -175,11 +176,13 @@ export class Ruler {
     const target = this.inputs[idx]!;
     const ox = this.out.xMm;
     const ty = ay + ((p - ay) * (target.xMm - ax)) / (ox - ax);
-    const clamped = Math.max(0, Math.min(this.H, ty));
+    const lo = Math.min(target.scale.rangeMin, target.scale.rangeMax);
+    const hi = Math.max(target.scale.rangeMin, target.scale.rangeMax);
+    const clamped = Math.max(lo, Math.min(hi, ty));
     const v = target.scale.value(clamped);
     if (!v.ok) return;
     this.values[target.variable] = v.value;
-    this.draw(ty < -0.01 || ty > this.H + 0.01);
+    this.draw(ty < lo - 0.01 || ty > hi + 0.01);
   }
 
   private solveTarget(): string {

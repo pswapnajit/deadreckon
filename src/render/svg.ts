@@ -34,12 +34,13 @@ export function labelSide(index: number): -1 | 1 {
 
 export function renderScaleColumn(col: ScaleColumn, index: number, f: Frame): string {
   const x = f.originX + col.xMm;
-  const top = f.originY;
   const foot = f.originY + f.heightMm;
+  const top = foot - Math.max(col.scale.rangeMin, col.scale.rangeMax);
+  const bottom = foot - Math.min(col.scale.rangeMin, col.scale.rangeMax);
   const side = labelSide(index);
   const parts: string[] = [];
   parts.push(
-    `<line class="dr-scale" x1="${n(x)}" y1="${n(top)}" x2="${n(x)}" y2="${n(foot)}" stroke="#000" stroke-width="0.35" stroke-linecap="square"/>`,
+    `<line class="dr-scale" x1="${n(x)}" y1="${n(top)}" x2="${n(x)}" y2="${n(bottom)}" stroke="#000" stroke-width="0.35" stroke-linecap="square"/>`,
   );
   for (const t of col.ticks.ticks) {
     const y = foot - t.positionMm;

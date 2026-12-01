@@ -23,6 +23,8 @@ Let the inputs be `u = f_1(x)` and `v = f_2(y)` with output `w = u + v`.
 - The y-scale is a vertical line at horizontal position `D`. A point sits at height `m2 * (v - v_min)`.
 - The output scale sits at horizontal position `D * m1 / (m1 + m2)`. A point sits at height `(m1*m2/(m1+m2)) * (w - u_min - v_min)`.
 - Choose moduli `m1 = H / (u_max - u_min)` and `m2 = H / (v_max - v_min)` so both input scales fill the usable height `H`.
+- **Balance the moduli.** If one modulus is more than 3× the smallest, the output scale crowds against one input. Shorten that scale to `m = 3 * m_min` and centre it vertically (offset `(H - m*(u_max-u_min))/2`, folded into `u_min` so the combination formulas are unchanged). Hand nomographers did the same.
+- With 3 to 5 inputs, keep the formula's order if every line is at least 18 mm apart; otherwise try every order of combination and keep the roomiest.
 
 **Invariant (must be property-tested):** for every x and y in range, the straight line through the x-point and the y-point crosses the output scale exactly at the height of `z = formula(x, y)`, within 1e-9 relative error before rounding to paper.
 
