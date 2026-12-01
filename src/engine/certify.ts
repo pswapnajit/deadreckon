@@ -73,9 +73,11 @@ export function certify(geometry: NomogramGeometry): Result<AccuracyCertificate>
     const absErr = 0.25 / Math.abs(s);
     if (!isFinite(absErr)) continue;
 
-    // Normalise by the output scale range (not |z|) to avoid blow-up near z=0.
-    // This measures: how large is the reading error relative to the full output span?
-    const relErr = absErr / (zMax - zMin);
+    // Relative to the value being read (what a nurse cares about: "within 2% of the true
+    // dose"). Near zero on additive scales, fall back to 10% of the largest magnitude so the
+    // percentage stays meaningful instead of exploding.
+    const floor = 0.1 * Math.max(Math.abs(zMin), Math.abs(zMax));
+    const relErr = absErr / Math.max(Math.abs(z), floor);
     if (!isFinite(relErr)) continue;
 
     if (relErr > worstRel) worstRel = relErr;
