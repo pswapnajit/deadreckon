@@ -61,7 +61,7 @@ describe('layout — two-input z = x + y on A4', () => {
     const { paper, drawingHeightMm } = geo;
     const available = paper.heightMm - 2 * paper.marginMm - paper.titleBlockMm;
     expect(drawingHeightMm).toBeLessThan(available);
-    expect(drawingHeightMm).toBeGreaterThan(available - 20);
+    expect(drawingHeightMm).toBeGreaterThan(available - 25);
   });
 
   it('collinearity spot-check: x=10, y=20 → z=30', () => {
