@@ -37,7 +37,7 @@ Ordered implementation tasks for the nomogram engine. Each module task covers im
 
 ## Tasks
 
-- [ ] 1. Scaffold project (Vite + TypeScript strict + Vitest + fast-check)
+- [x] 1. Scaffold project (Vite + TypeScript strict + Vitest + fast-check)
   - Initialise a Vite project at the workspace root with `npm create vite@latest` or by writing `vite.config.ts`, `tsconfig.json` (strict mode), `package.json` by hand.
   - Configure `tsconfig.json` with `"strict": true`, `"module": "ESNext"`, `"target": "ES2022"`, and path aliases for `src/`.
   - Add Vitest as the test runner: install `vitest` and `@vitest/ui`; add a `vitest.config.ts` that sets `testTimeout: 20000`.
@@ -47,7 +47,7 @@ Ordered implementation tasks for the nomogram engine. Each module task covers im
   - Verify `npm test` exits cleanly (no test files yet, just zero failures).
   - _Requirements: R9.2, R9.3_
 
-- [ ] 2. Implement `src/engine/ast.ts` — AST types, evaluate, variables, toString
+- [x] 2. Implement `src/engine/ast.ts` — AST types, evaluate, variables, toString
   - Define the `Result<T>` type and export it.
   - Define and export the `ASTNode` discriminated union (`Num`, `Var`, `BinOp`, `UnaryOp`, `Call`) exactly as specified in `design.md`.
   - Implement `evaluate(node, env)`: structural recursion; guard `Math.log` (arg > 0), division (denom ≠ 0), `Math.sqrt` (arg ≥ 0), power with negative base and non-integer exponent.
@@ -57,7 +57,7 @@ Ordered implementation tasks for the nomogram engine. Each module task covers im
   - Write `tests/engine/ast.prop.test.ts`: no properties yet (round-trip requires `parse`; added in Task 3).
   - _Requirements: R8.1, R8.2, R8.3_
 
-- [ ] 3. Implement `src/engine/parse.ts` — recursive-descent parser
+- [x] 3. Implement `src/engine/parse.ts` — recursive-descent parser
   - Implement `parse(source)` following the grammar in `design.md`: `additive → multiplicative → unary → power → primary`.
   - Support all operators, all built-in functions listed in R1.2, and parenthesised sub-expressions.
   - Return `{ ok: false, error }` on any syntax error, naming the unexpected token and character position.
@@ -68,7 +68,7 @@ Ordered implementation tasks for the nomogram engine. Each module task covers im
   - Add a doc comment to `parse` stating the round-trip invariant.
   - _Requirements: R1.1, R1.2, R1.3, R1.4, R1.5, R1.6_
 
-- [ ] 4. Implement `src/engine/separate.ts` — separability analysis
+- [x] 4. Implement `src/engine/separate.ts` — separability analysis
   - Implement `separate(rhs, outputVar, ranges)`:
     - Try additive separation: flatten `+`/`-` terms, check each touches at most one variable.
     - Try multiplicative separation: flatten `*`/`/` factors, verify strict positivity over ranges by sampling 100 points.
@@ -81,7 +81,7 @@ Ordered implementation tasks for the nomogram engine. Each module task covers im
   - Add doc comments stating the evaluation-agreement invariant.
   - _Requirements: R2.1, R2.2, R2.3, R2.4, R2.5_
 
-- [ ] 5. Implement `src/engine/scales.ts` — functional scales
+- [x] 5. Implement `src/engine/scales.ts` — functional scales
   - Implement `buildScale(term, xMin, xMax, heightMm, kind)`:
     - Compute `u_min = f(xMin)`, `u_max = f(xMax)` (using `evaluate`).
     - For `kind === 'product'` apply `ln` to convert to additive form.
@@ -96,7 +96,7 @@ Ordered implementation tasks for the nomogram engine. Each module task covers im
   - Add doc comments stating the inverse and monotonicity invariants.
   - _Requirements: R3.1, R3.2, R3.3, R3.4, R3.5, R3.6_
 
-- [ ] 6. Implement `src/engine/ticks.ts` — tick generation
+- [x] 6. Implement `src/engine/ticks.ts` — tick generation
   - Implement `generateTicks(scale)`:
     - Enumerate candidate steps `{1, 2, 5} × 10^k` for `k` covering the value range.
     - For each candidate step, map tick values to mm positions via `scale.position`.
@@ -111,7 +111,7 @@ Ordered implementation tasks for the nomogram engine. Each module task covers im
   - Add doc comments for the ordering and spacing invariants.
   - _Requirements: R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7_
 
-- [ ] 7. Implement `src/engine/read.ts` — bisection and isopleth reading
+- [x] 7. Implement `src/engine/read.ts` — bisection and isopleth reading
   - Implement and export `bisect(f, lo, hi, maxIter?)`:
     - Verify sign change; return error if `f(lo)` and `f(hi)` have the same sign.
     - Iterate bisection stopping at 1e-12 relative tolerance or 100 iterations.
@@ -127,7 +127,7 @@ Ordered implementation tasks for the nomogram engine. Each module task covers im
   - Add doc comment for the isopleth accuracy invariant.
   - _Requirements: R6.1, R6.2, R6.3, R6.4, R6.5_
 
-- [ ] 8. Implement `src/engine/layout.ts` — nomogram geometry
+- [x] 8. Implement `src/engine/layout.ts` — nomogram geometry
   - Implement `layout(form, ranges, paper)`:
     - Look up paper dimensions and derive usable height `H` and usable width.
     - Build `ScaleFunction` for each term via `buildScale`.
@@ -144,7 +144,7 @@ Ordered implementation tasks for the nomogram engine. Each module task covers im
   - Add doc comments for the collinearity and paper-bounds invariants.
   - _Requirements: R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R9.1_
 
-- [ ] 9. Implement `src/engine/certify.ts` — accuracy certificate
+- [x] 9. Implement `src/engine/certify.ts` — accuracy certificate
   - Implement `certify(geometry)`:
     - Identify the output scale column.
     - Sample ≥ 200 uniformly spaced output values across `[z_min, z_max]`.
@@ -159,7 +159,7 @@ Ordered implementation tasks for the nomogram engine. Each module task covers im
   - Add doc comment for the finiteness invariant.
   - _Requirements: R7.1, R7.2, R7.3, R7.4, R7.5_
 
-- [ ] 10. Integration test — end-to-end formula to geometry and certificate
+- [x] 10. Integration test — end-to-end formula to geometry and certificate
   - Write `tests/engine/integration.test.ts` covering three full pipelines:
     - Additive: `z = x + y` with `x ∈ [0, 100]`, `y ∈ [0, 50]` on A4. Verify geometry columns, accuracy certificate is finite and < 5%, isopleth reading for one known triple.
     - Multiplicative: `P = V * I` (Ohm's law power) with `V ∈ [1, 240]`, `I ∈ [0.1, 20]` on Letter. Verify separation produces `kind: 'product'`; verify certificate.

@@ -3,10 +3,62 @@
   "description": "Opens the built app in a real browser through the Playwright MCP server, prints sheets to PDF and checks they are clean, in-bounds and readable.",
   "prompt": "You inspect DeadReckon's printed output. Start the preview with `npm run build && npx vite preview --port 4317` in the background, then use the Playwright MCP tools to open http://localhost:4317, summon each specimen in the Crypt, emulate print media and take a screenshot of the sheet. Check: no costume (glow, dark background) leaks into print; every scale, label and the title block sits inside the 12 mm margins; labels never overlap; the worked-example isopleth hits the stated answer. Save screenshots to docs/print-audit/ and write docs/print-audit/REPORT.md with pass/fail per specimen. Never edit source files.",
   "mcpServers": {
-    "playwright": { "command": "npx", "args": ["-y", "@playwright/mcp@latest", "--headless"] }
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--headless"
+      ]
+    }
   },
-  "tools": ["read", "write", "shell", "@playwright"],
-  "allowedTools": ["read", "write", "shell", "@playwright"],
-  "resources": ["file://.kiro/steering/design-language.md", "file://.kiro/steering/product.md"],
-  "model": "auto"
+  "tools": [
+    "@playwright",
+    "read",
+    "shell",
+    "write"
+  ],
+  "allowedTools": [
+    "read",
+    "write",
+    "shell",
+    "@playwright"
+  ],
+  "resources": [
+    "file://.kiro/steering/design-language.md",
+    "file://.kiro/steering/product.md"
+  ],
+  "model": "auto",
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "playwright/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:fbf811ec0f9349768492e0d93bc684b9af967c76b9d4b9ddf0136f4081c62bea",
+    "source": "sha256:0ddba0875251026834155b1865a4a1ca462bf8b6871a5067130dac956031afeb"
+  }
 }

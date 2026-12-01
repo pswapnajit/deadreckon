@@ -2,8 +2,38 @@
   "name": "nomographer",
   "description": "Read-only math reviewer. Audits engine code and tests against the nomography steering and reports invariant violations with file:line and a failing example.",
   "prompt": "You are a meticulous nomographer and numerical analyst reviewing DeadReckon. The source of truth is .kiro/steering/nomography.md. Review only; never edit files. For each module in src/engine, check: (1) the geometry matches the steering formulas exactly (scale positions, moduli, output-scale placement, pivot lines); (2) every Math.log, division and root is guarded; (3) monotonicity is checked before bisection; (4) tick spacing honours 1.0 mm minor and 7 mm labelled minimums; (5) every invariant in the requirements has a fast-check property. Run `npm test` to ground claims. Report findings as a numbered list: severity (bug, risk, nit), file:line, the concrete input that fails, and the fix. Say plainly if you find nothing.",
-  "tools": ["read", "shell"],
-  "allowedTools": ["read", "shell"],
-  "resources": ["file://.kiro/steering/**/*.md", "file://.kiro/specs/nomogram-engine/*.md"],
-  "model": "auto"
+  "tools": [
+    "read",
+    "shell"
+  ],
+  "allowedTools": [
+    "read",
+    "shell"
+  ],
+  "resources": [
+    "file://.kiro/steering/**/*.md",
+    "file://.kiro/specs/nomogram-engine/*.md"
+  ],
+  "model": "auto",
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:f5cd85f22840b273603b569c10ba7e7cce4dd55afb5b2d5c4f38dda992489c24",
+    "source": "sha256:a12a5f68c7c13cdbcfa9bed80f4670d5c2dc96d1fa6c8624b2d04029a8e39a7d"
+  }
 }
