@@ -71,7 +71,7 @@ export const PAPER: Record<PaperSize, PaperDimensions> = {
 const LABEL_ROOM_MM = 14;
 export const MIN_GAP_MM = 12;
 /** Space under the scales for the variable names and units. */
-const FOOT_MM = 12;
+const FOOT_MM = 20;
 
 type Stage = { m: number; lo: number; x: number };
 
@@ -83,7 +83,9 @@ export function layout(
   ranges: Record<string, [number, number]>,
   paper: PaperSize,
 ): Result<NomogramGeometry> {
-  const dims = PAPER[paper];
+  const nIn = form.terms.filter((t) => t.variable !== 'const').length;
+  // The title block grows with the legend and reading steps (one more line pair per input).
+  const dims = { ...PAPER[paper], titleBlockMm: PAPER[paper].titleBlockMm + 11 * Math.max(0, nIn - 2) };
   const H = dims.heightMm - 2 * dims.marginMm - dims.titleBlockMm - FOOT_MM;
   const W = dims.widthMm - 2 * dims.marginMm - 2 * LABEL_ROOM_MM;
 

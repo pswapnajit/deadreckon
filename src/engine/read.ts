@@ -130,3 +130,60 @@ export function readIsopleth(
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// traceIsopleth: the full straightedge path for any number of inputs
+// ---------------------------------------------------------------------------
+
+export type IsoplethSegment = { x1: number; y1: number; x2: number; y2: number };
+
+export type IsoplethTrace = {
+  /** One straight line per stage, in drawing coordinates (mm, y up from scale foot). */
+  segments: IsoplethSegment[];
+  /** Points where each line crosses a pivot line (empty for two inputs). */
+  pivotPoints: { x: number; y: number }[];
+  /** Where the last line crosses the output scale. */
+  outputPoint: { x: number; y: number };
+  value: number;
+};
+
+type TraceGeometry = {
+  columns: { xMm: number; variable: string; scale: { position(v: number): Result<number>; value(mm: number): Result<number> } }[];
+  pivotLines: { xMm: number }[];
+};
+
+/**
+ * Lays the straightedge exactly as a person would: input 1 to input 2 (crossing pivot 1 or
+ * the output), then from that pivot mark through input 3, and so on.
+ *
+ * Invariant (R6.1): `value` equals the formula evaluated at `inputs` (relative error < 1e-9).
+ */
+export function traceIsopleth(geometry: TraceGeometry, inputs: Record<string, number>): Result<IsoplethTrace> {
+  const ins = geometry.columns.filter((c) => c.variable !== 'output');
+  const out = geometry.columns.find((c) => c.variable === 'output');
+  if (!out || ins.length < 2) return { ok: false, error: `This geometry has no output scale to read.` };
+  const at = (col: (typeof ins)[number]): Result<{ x: number; y: number }> => {
+    const v = inputs[col.variable];
+    if (v === undefined) return { ok: false, error: `Give a value for '${col.variable}'.` };
+    const p = col.scale.position(v);
+    if (!p.ok) return p;
+    return { ok: true, value: { x: col.xMm, y: p.value } };
+  };
+  const first = at(ins[0]!);
+  if (!first.ok) return first;
+  let a = first.value;
+  const segments: IsoplethSegment[] = [];
+  const pivotPoints: { x: number; y: number }[] = [];
+  for (let i = 1; i < ins.length; i++) {
+    const b = at(ins[i]!);
+    if (!b.ok) return b;
+    const tx = i < ins.length - 1 ? geometry.pivotLines[i - 1]!.xMm : out.xMm;
+    const ty = a.y + ((b.value.y - a.y) * (tx - a.x)) / (b.value.x - a.x);
+    segments.push({ x1: a.x, y1: a.y, x2: b.value.x, y2: b.value.y });
+    a = { x: tx, y: ty };
+    if (i < ins.length - 1) pivotPoints.push(a);
+  }
+  const v = out.scale.value(a.y);
+  if (!v.ok) return v;
+  return { ok: true, value: { segments, pivotPoints, outputPoint: a, value: v.value } };
+}
