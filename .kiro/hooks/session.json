@@ -1,0 +1,19 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Project pulse",
+      "description": "At session start, give the agent the current test status and open spec tasks so it starts from facts, not guesses.",
+      "trigger": "SessionStart",
+      "action": { "type": "command", "command": "node scripts/hooks/pulse.mjs" },
+      "timeout": 90
+    },
+    {
+      "name": "Accuracy audit before stopping",
+      "description": "When the agent says it is done, re-certify every specimen in the crypt. If any specimen reads worse than its promised accuracy, block the stop and tell the agent which one.",
+      "trigger": "Stop",
+      "action": { "type": "command", "command": "node scripts/hooks/accuracy-audit.mjs" },
+      "timeout": 120
+    }
+  ]
+}

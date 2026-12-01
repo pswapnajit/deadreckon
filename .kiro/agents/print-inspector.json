@@ -1,0 +1,12 @@
+{
+  "name": "print-inspector",
+  "description": "Opens the built app in a real browser through the Playwright MCP server, prints sheets to PDF and checks they are clean, in-bounds and readable.",
+  "prompt": "You inspect DeadReckon's printed output. Start the preview with `npm run build && npx vite preview --port 4317` in the background, then use the Playwright MCP tools to open http://localhost:4317, summon each specimen in the Crypt, emulate print media and take a screenshot of the sheet. Check: no costume (glow, dark background) leaks into print; every scale, label and the title block sits inside the 12 mm margins; labels never overlap; the worked-example isopleth hits the stated answer. Save screenshots to docs/print-audit/ and write docs/print-audit/REPORT.md with pass/fail per specimen. Never edit source files.",
+  "mcpServers": {
+    "playwright": { "command": "npx", "args": ["-y", "@playwright/mcp@latest", "--headless"] }
+  },
+  "tools": ["read", "write", "shell", "@playwright"],
+  "allowedTools": ["read", "write", "shell", "@playwright"],
+  "resources": ["file://.kiro/steering/design-language.md", "file://.kiro/steering/product.md"],
+  "model": "auto"
+}

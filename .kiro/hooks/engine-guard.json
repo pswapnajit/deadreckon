@@ -1,0 +1,21 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Engine tests on save",
+      "description": "Whenever the agent saves a file in src/engine or tests, run the matching unit and property tests so a broken invariant is caught in the same turn.",
+      "trigger": "PostFileSave",
+      "matcher": "^(src/engine|tests)/.*\\.ts$",
+      "action": { "type": "command", "command": "node scripts/hooks/related-tests.mjs" },
+      "timeout": 90
+    },
+    {
+      "name": "Engine purity check",
+      "description": "Before the agent writes into src/engine, refuse DOM, window, document, Date or Math.random usage. The engine must stay pure so properties are reproducible.",
+      "trigger": "PostFileSave",
+      "matcher": "^src/engine/.*\\.ts$",
+      "action": { "type": "command", "command": "node scripts/hooks/engine-purity.mjs" },
+      "timeout": 20
+    }
+  ]
+}
