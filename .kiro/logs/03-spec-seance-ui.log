@@ -121,3 +121,6 @@ Now I have everything I need. Let me create the spec directory and all three fil
 [tool] List Directory
 [tool] status: InProgress
 [tool] status: Completed
+[tool] status: Completed
+[tool] status: Completed
+Error: You've reached your monthly usage limit. Please return next month to continue building. (Request ID: 134ffb68-a879-4b89-bf71-95ff80dc33ea) (code -32000): {"errorType":"UsageLimitReachedError","retryErrorType":"CLIENT_ERROR","requestId":"134ffb68-a879-4b89-bf71-95ff80dc33ea","actions":["upgradePlan"]}

@@ -1,0 +1,2 @@
+[sandbox] Sandbox is off; network policy is not enforced by the local sandbox.
+Error: You've reached your monthly usage limit. Please return next month to continue building. (Request ID: 673a88a5-47dc-40f5-9064-f2e4297c547b) (code -32000): {"errorType":"UsageLimitReachedError","retryErrorType":"CLIENT_ERROR","requestId":"673a88a5-47dc-40f5-9064-f2e4297c547b","actions":["upgradePlan"]}
